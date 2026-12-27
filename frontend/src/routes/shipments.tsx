@@ -6,7 +6,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useMemo, useState } from "react";
 import { Search, Truck, CheckCircle2, AlertTriangle, Clock } from "lucide-react";
 import { StatusBadge, statusTone } from "@/components/StatusBadge";
-import { AiInsight } from "@/components/AiInsight";
 import { useShipments } from "@/lib/api/hooks";
 
 export const Route = createFileRoute("/shipments")({
@@ -31,7 +30,7 @@ function ShipmentsPage() {
     return shipments.filter(
       (s) =>
         (status === "All" || s.status === status) &&
-        (s.id.toLowerCase().includes(term) ||
+        (s.shipment_number.toLowerCase().includes(term) ||
           s.supplier_name.toLowerCase().includes(term) ||
           s.product_name.toLowerCase().includes(term)),
     );
@@ -57,16 +56,6 @@ function ShipmentsPage() {
           <Stat icon={AlertTriangle} label="Delayed" value={shipmentsUnavailable ? "Unavailable" : String(counts.Delayed)} tone="destructive" />
           <Stat icon={Clock} label="Processing" value={shipmentsUnavailable ? "Unavailable" : String(counts.Processing)} tone="warning" />
         </div>
-
-        <AiInsight
-          eyebrow="Shipment copilot"
-          detected="2 inbound shipments are at risk of delay this week."
-          matters="SHP-10239 (Oncology Trial OXC-44) ETA pushed by 2 days. SHP-10235 carrier reports weather disruption. 1 clinical site impacted."
-          action="Notify the affected trial site and reroute SHP-10235 via the Frankfurt hub to recover 36h."
-          confidence={87}
-          risk="medium"
-          cta="Open at-risk shipments"
-        />
 
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
           <div className="relative w-full md:w-96">
@@ -100,7 +89,7 @@ function ShipmentsPage() {
             <Table>
               <TableHeader>
                 <TableRow className="bg-muted/40 hover:bg-muted/40">
-                  <TableHead>Shipment ID</TableHead>
+                  <TableHead>Shipment Number</TableHead>
                   <TableHead>Supplier</TableHead>
                   <TableHead>Product</TableHead>
                   <TableHead className="text-right">Quantity</TableHead>
@@ -122,7 +111,10 @@ function ShipmentsPage() {
                         {delayed && (
                           <span className="absolute left-0 top-2 bottom-2 w-0.5 rounded-full bg-destructive" />
                         )}
-                        {s.id}
+                        {s.shipment_number}
+                        {s.shipment_number.startsWith("DEMO-") && (
+                          <StatusBadge label="Demo data" className="ml-2 font-sans" />
+                        )}
                       </TableCell>
                       <TableCell className="font-medium">{s.supplier_name}</TableCell>
                       <TableCell className="text-muted-foreground">{s.product_name}</TableCell>
