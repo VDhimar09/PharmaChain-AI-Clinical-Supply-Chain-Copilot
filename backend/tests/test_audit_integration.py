@@ -469,6 +469,110 @@ def test_ai_procurement_creates_audit_entry(
     assert audit_log.details["response_generated"] is True
 
 
+def test_procurement_analysis_creates_audit_entry(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    analysis_response = {
+        "request_details": {
+            "product_id": UUID_1,
+            "product_name": "Test Product",
+            "supplier_id": UUID_2,
+            "supplier_name": "Acme Supply",
+            "requested_quantity": 100,
+            "temperature_min": 2.0,
+            "temperature_max": 8.0,
+            "safety_stock": 50,
+            "shelf_life_days": 180,
+        },
+        "decision": "APPROVE",
+        "confidence": 95,
+        "tool_execution": [
+            {"tool": "Inventory Tool", "status": "SUCCESS"}
+        ],
+        "reasoning": [
+            {
+                "step": "Inventory Check",
+                "status": "PASS",
+                "message": "Inventory is sufficient.",
+            }
+        ],
+        "evidence": {
+            "inventory": {
+                "available_units": 1000,
+                "requested_quantity": 100,
+                "safety_stock": 50,
+                "below_safety_stock": False,
+            },
+            "warehouse": {
+                "recommended_zone": "Cold Storage",
+                "current_occupancy_percent": 50.0,
+                "projected_occupancy_percent": 60.0,
+                "available_capacity_units": 200,
+            },
+            "shipments": {
+                "incoming_shipments": 0,
+                "incoming_units": 0,
+                "conflict_detected": False,
+            },
+            "supplier": {
+                "supplier_name": "Acme Supply",
+                "reliability_score": 0.95,
+                "lead_time_days": 7,
+            },
+            "cold_chain": {
+                "compatible": True,
+                "temperature_min": 2.0,
+                "temperature_max": 8.0,
+                "zone_name": "Cold Storage",
+            },
+            "procurement": {
+                "demand_forecast": "Projected inventory remains above safety stock.",
+                "shelf_life_valid": True,
+                "shelf_life_days": 180,
+            },
+        },
+        "recommendation": "Approve procurement request.",
+        "summary": "All procurement validation checks passed.",
+        "explanation": "Recommendation: APPROVE",
+    }
+    monkeypatch.setattr(
+        "app.services.procurement_analysis_service.ProcurementAnalysisService.analyze",
+        lambda self, product_id, supplier_id, requested_quantity: (
+            analysis_response
+        ),
+    )
+    login_payload = _login_as_bootstrap_admin(client)
+
+    response = client.post(
+        "/api/ai/procurement/analyze",
+        headers=_auth_headers(login_payload["access_token"]),
+        json={
+            "product_id": UUID_1,
+            "supplier_id": UUID_2,
+            "requested_quantity": 100,
+        },
+    )
+
+    assert response.status_code == 200
+
+    audit_log = _latest_log("AI_PROCUREMENT_ANALYSIS")
+
+    assert audit_log.user_email == settings.BOOTSTRAP_ADMIN_EMAIL
+    assert audit_log.resource_type == "AI"
+    assert audit_log.status_code == 200
+    assert audit_log.http_method == "POST"
+    assert audit_log.endpoint == "/api/ai/procurement/analyze"
+    assert audit_log.details["product_id"] == UUID_1
+    assert audit_log.details["supplier_id"] == UUID_2
+    assert audit_log.details["requested_quantity"] == 100
+    assert audit_log.details["decision"] == "APPROVE"
+    assert audit_log.details["response_generated"] is True
+    assert audit_log.details["tool_execution"] == (
+        analysis_response["tool_execution"]
+    )
+
+
 def test_copilot_chat_creates_audit_entry(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,

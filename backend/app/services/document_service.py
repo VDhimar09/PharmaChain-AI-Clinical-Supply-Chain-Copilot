@@ -201,10 +201,24 @@ class DocumentService:
                 )
 
             embed_started_at = time.monotonic()
-            embeddings = self.embedding_provider.embed_texts(
+            embedding_provider = self.embedding_provider
+            embeddings = embedding_provider.embed_texts(
                 [chunk.content for chunk in chunks]
             )
             embed_elapsed_ms = (time.monotonic() - embed_started_at) * 1000
+
+            if len(embeddings) != len(chunks):
+                raise EmbeddingError(
+                    "Embedding provider returned an unexpected number of vectors."
+                )
+
+            if any(
+                len(embedding) != embedding_provider.dimension
+                for embedding in embeddings
+            ):
+                raise EmbeddingError(
+                    "Embedding provider returned an unexpected vector dimension."
+                )
 
             chunk_rows = [
                 DocumentChunk(
@@ -213,9 +227,9 @@ class DocumentService:
                     content=chunk.content,
                     page_number=chunk.page_number,
                     chunk_metadata={},
-                    embedding_profile=self.embedding_provider.profile,
-                    embedding=(embedding if self.embedding_provider.profile == "openai" else None),
-                    local_embedding=(embedding if self.embedding_provider.profile == "local" else None),
+                    embedding_profile=embedding_provider.profile,
+                    embedding=(embedding if embedding_provider.profile == "openai" else None),
+                    local_embedding=(embedding if embedding_provider.profile == "local" else None),
                 )
                 for chunk, embedding in zip(chunks, embeddings)
             ]

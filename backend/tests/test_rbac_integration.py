@@ -19,6 +19,7 @@ from app.models.permission import Permission
 from app.models.role import Role
 from app.models.user import User
 from app.repositories.role_repository import RoleRepository
+from app.services.procurement_ai_service import ProcurementEvaluationError
 from app.services.retriever_service import RetrievalResult
 from tests.fakes import FakeLLMProvider
 
@@ -192,7 +193,7 @@ PROCUREMENT_ANALYSIS_RESPONSE = {
         "shipments": {
             "incoming_shipments": 1,
             "incoming_units": 240,
-            "conflict_detected": False,
+            "conflict_detected": True,
         },
         "supplier": {
             "supplier_name": "Acme Supply",
@@ -803,6 +804,162 @@ def test_ai_procurement_requires_ai_access_permission(
     assert allowed_response.status_code == 200
     assert denied_response.status_code == 403
     assert denied_response.json()["detail"] == "Permission 'ai.access' required."
+
+
+def test_procurement_analysis_returns_structured_response(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    analyzed_requests: list[tuple[UUID, UUID, int]] = []
+
+    def analyze(self, product_id, supplier_id, requested_quantity):
+        analyzed_requests.append(
+            (product_id, supplier_id, requested_quantity)
+        )
+        return PROCUREMENT_ANALYSIS_RESPONSE
+
+    monkeypatch.setattr(
+        "app.services.procurement_analysis_service.ProcurementAnalysisService.analyze",
+        analyze,
+    )
+    login_payload = _login(
+        client,
+        settings.BOOTSTRAP_ADMIN_EMAIL,
+        settings.BOOTSTRAP_ADMIN_PASSWORD,
+    )
+
+    response = _request(
+        client,
+        "POST",
+        "/api/ai/procurement/analyze",
+        login_payload["access_token"],
+        PROCUREMENT_ANALYSIS_PAYLOAD,
+    )
+
+    assert response.status_code == 200
+    assert response.json() == PROCUREMENT_ANALYSIS_RESPONSE
+    assert analyzed_requests == [
+        (UUID(UUID_1), UUID(UUID_2), 100)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("product_id", None),
+        ("supplier_id", None),
+        ("requested_quantity", None),
+        ("product_id", "not-a-uuid"),
+        ("supplier_id", "not-a-uuid"),
+    ],
+)
+def test_procurement_analysis_rejects_invalid_request(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    field: str,
+    value: str | None,
+) -> None:
+    def unexpected_analysis(self, product_id, supplier_id, requested_quantity):
+        raise AssertionError("Analysis should not run for an invalid request.")
+
+    monkeypatch.setattr(
+        "app.services.procurement_analysis_service.ProcurementAnalysisService.analyze",
+        unexpected_analysis,
+    )
+    login_payload = _login(
+        client,
+        settings.BOOTSTRAP_ADMIN_EMAIL,
+        settings.BOOTSTRAP_ADMIN_PASSWORD,
+    )
+    payload = dict(PROCUREMENT_ANALYSIS_PAYLOAD)
+
+    if value is None:
+        payload.pop(field)
+    else:
+        payload[field] = value
+
+    response = _request(
+        client,
+        "POST",
+        "/api/ai/procurement/analyze",
+        login_payload["access_token"],
+        payload,
+    )
+
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("status_code", "message"),
+    [
+        (404, "Product not found"),
+        (404, "Supplier not found"),
+    ],
+)
+def test_procurement_analysis_maps_service_errors(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    status_code: int,
+    message: str,
+) -> None:
+    def raise_evaluation_error(
+        self,
+        product_id,
+        supplier_id,
+        requested_quantity,
+    ):
+        raise ProcurementEvaluationError(
+            message,
+            status_code=status_code,
+        )
+
+    monkeypatch.setattr(
+        "app.services.procurement_analysis_service.ProcurementAnalysisService.analyze",
+        raise_evaluation_error,
+    )
+    login_payload = _login(
+        client,
+        settings.BOOTSTRAP_ADMIN_EMAIL,
+        settings.BOOTSTRAP_ADMIN_PASSWORD,
+    )
+
+    response = _request(
+        client,
+        "POST",
+        "/api/ai/procurement/analyze",
+        login_payload["access_token"],
+        PROCUREMENT_ANALYSIS_PAYLOAD,
+    )
+
+    assert response.status_code == status_code
+    assert response.json()["detail"] == message
+
+
+@pytest.mark.parametrize("requested_quantity", [0, -1])
+def test_procurement_analysis_rejects_non_positive_quantity(
+    client: TestClient,
+    requested_quantity: int,
+) -> None:
+    login_payload = _login(
+        client,
+        settings.BOOTSTRAP_ADMIN_EMAIL,
+        settings.BOOTSTRAP_ADMIN_PASSWORD,
+    )
+    payload = {
+        **PROCUREMENT_ANALYSIS_PAYLOAD,
+        "requested_quantity": requested_quantity,
+    }
+
+    response = _request(
+        client,
+        "POST",
+        "/api/ai/procurement/analyze",
+        login_payload["access_token"],
+        payload,
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Requested quantity must be greater than zero"
 
 
 def test_ai_insights_requires_insights_permission(

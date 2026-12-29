@@ -33,6 +33,7 @@ from app.core.logging import get_logger
 from app.services.citation_resolver import Citation
 from app.services.citation_resolver import resolve_citations
 from app.services.context_builder import ContextBuilder
+from app.services.embeddings.base_provider import EmbeddingError
 from app.services.llm.base_provider import LLMError
 from app.services.llm.base_provider import LLMProvider
 from app.services.retriever_service import RetrieverService
@@ -114,7 +115,16 @@ class RagGenerationService:
 
         started_at = time.monotonic()
 
-        results = self.retriever_service.search(normalized_question)
+        try:
+            results = self.retriever_service.search(normalized_question)
+        except EmbeddingError as exc:
+            logger.error(
+                "RAG retrieval failed while embedding the query: %s",
+                type(exc).__name__,
+            )
+            raise RagGenerationError(
+                "Failed to retrieve document evidence."
+            ) from exc
 
         if not results:
             logger.info("RAG query has no supporting evidence; skipping LLM call.")

@@ -154,7 +154,7 @@ class ProcurementAIService:
         fallback_reasoning = []
 
         if inventory:
-            inventory_units = inventory.quantity
+            inventory_units = inventory.available_quantity
 
             zone = self.repo.get_zone(
                 inventory.zone_id

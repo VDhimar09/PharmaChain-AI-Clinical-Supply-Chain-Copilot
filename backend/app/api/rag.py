@@ -18,6 +18,7 @@ from app.schemas.rag import (
     RagSearchResultItem,
 )
 
+from app.services.embeddings.base_provider import EmbeddingError
 from app.services.rag_generation_service import (
     RagGenerationError,
     RagGenerationService,
@@ -48,7 +49,13 @@ def search(
     an LLM answer.
     """
 
-    results = RetrieverService(db).search(payload.query)
+    try:
+        results = RetrieverService(db).search(payload.query)
+    except EmbeddingError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Document search is temporarily unavailable. Please try again.",
+        ) from exc
 
     return RagSearchResponse(
         query=payload.query,
@@ -90,7 +97,10 @@ def query(
     except RagGenerationError:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="AI generation is temporarily unavailable. Please try again.",
+            detail=(
+                "Document retrieval or answer generation is temporarily "
+                "unavailable. Please try again."
+            ),
         )
 
     return RagQueryResponse(

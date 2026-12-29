@@ -19,6 +19,7 @@ class StubProcurementRepository:
     def get_inventory(self, product_id):
         return SimpleNamespace(
             quantity=120,
+            available_quantity=120,
             zone_id="zone-1",
         )
 
@@ -72,6 +73,28 @@ class StubRepositoryWithIncomingShipments(StubProcurementRepository):
         ]
 
 
+class StubLowStockRepository(StubProcurementRepository):
+    def get_inventory(self, product_id):
+        return SimpleNamespace(
+            quantity=120,
+            available_quantity=20,
+            zone_id="zone-1",
+        )
+
+
+class StubCapacityLimitedRepository(StubProcurementRepository):
+    def get_zone(self, zone_id):
+        return SimpleNamespace(
+            id="zone-1",
+            name="Cold Storage B",
+            zone_type="Cold Chain",
+            temperature_min=2.0,
+            temperature_max=8.0,
+            capacity_units=1500,
+            occupied_units=1400,
+        )
+
+
 def test_procurement_ai_service_returns_extended_response_fields(
     monkeypatch,
 ) -> None:
@@ -108,6 +131,45 @@ def test_procurement_ai_service_returns_extended_response_fields(
         "current_occupancy_percent": 72.0,
         "projected_occupancy_percent": 80.0,
     }
+
+
+def test_procurement_ai_service_reports_available_inventory_units(
+    monkeypatch,
+) -> None:
+    monkeypatch.setattr(
+        "app.services.procurement_ai_service.ProcurementRepository",
+        StubLowStockRepository,
+    )
+
+    service = ProcurementAIService(db=object())
+    result = service.evaluate_request(
+        product_name="COVID Vaccine A",
+        pallet_quantity=120,
+        month="July",
+    )
+
+    assert result["inventory_units"] == 20
+
+
+def test_procurement_ai_service_rejects_insufficient_warehouse_capacity(
+    monkeypatch,
+) -> None:
+    monkeypatch.setattr(
+        "app.services.procurement_ai_service.ProcurementRepository",
+        StubCapacityLimitedRepository,
+    )
+
+    service = ProcurementAIService(db=object())
+    result = service.evaluate_request(
+        product_name="COVID Vaccine A",
+        pallet_quantity=120,
+        month="July",
+    )
+
+    assert result["decision"] == "REJECT"
+    assert result["risk_level"] == "HIGH"
+    assert result["projected_occupancy_percent"] == 101.33
+    assert "Projected occupancy exceeds 90%." in result["reasoning"]
 
 
 def test_procurement_ai_service_includes_fallback_reasoning_and_review_metadata(
