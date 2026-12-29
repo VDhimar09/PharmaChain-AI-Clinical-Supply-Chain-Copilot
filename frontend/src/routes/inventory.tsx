@@ -6,7 +6,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Search, Thermometer, Boxes, AlertTriangle, Clock, CheckCircle2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { StatusBadge, statusTone } from "@/components/StatusBadge";
-import { AiInsight } from "@/components/AiInsight";
 import { useInventory } from "@/lib/api/hooks";
 
 export const Route = createFileRoute("/inventory")({
@@ -31,39 +30,37 @@ function InventoryPage() {
         (cat === "All" || i.category === cat) &&
         (i.product_name.toLowerCase().includes(term) || i.sku.toLowerCase().includes(term)),
     );
-  }, [q, cat]);
+  }, [inventory, q, cat]);
 
   const summary = useMemo(() => {
-    const total = inventory.reduce((a, i) => a + i.available_quantity, 0);
+    // Same definitions as the Dashboard: total is everything on hand,
+    // available leaves out expired batches.
+    const total = inventory.reduce((a, i) => a + i.quantity, 0);
+    const available = inventory.reduce(
+      (a, i) => (i.status === "Expired" ? a : a + i.available_quantity),
+      0,
+    );
+    const reserved = inventory.reduce((a, i) => a + i.reserved_quantity, 0);
     const critical = inventory.filter((i) => i.status === "Critical").length;
     const low = inventory.filter((i) => i.status === "Low Stock").length;
     const expiring = inventory.filter((i) => i.status === "Expiring Soon").length;
+    const expired = inventory.filter((i) => i.status === "Expired").length;
     const healthy = inventory.filter((i) => i.status === "In Stock").length;
-    return { total, critical, low, expiring, healthy };
+    return { total, available, reserved, critical, low, expiring, expired, healthy };
   }, [inventory]);
   const inventoryUnavailable = isLoading || isError;
+  const placeholder = isLoading ? "…" : "Unavailable";
 
   return (
     <AppLayout>
       <div className="space-y-6">
         {/* KPI summary */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <KpiTile icon={Boxes} label="Total units" value={inventoryUnavailable ? "Unavailable" : summary.total.toLocaleString()} caption={isLoading ? "Loading inventory" : isError ? "No backend data" : `${inventory.length} SKUs tracked`} tone="primary" />
-          <KpiTile icon={CheckCircle2} label="Healthy SKUs" value={inventoryUnavailable ? "Unavailable" : String(summary.healthy)} caption="In stock & in spec" tone="success" />
-          <KpiTile icon={AlertTriangle} label="Low / critical" value={inventoryUnavailable ? "Unavailable" : String(summary.low + summary.critical)} caption={inventoryUnavailable ? "Unavailable" : `${summary.critical} critical · ${summary.low} low`} tone="warning" />
-          <KpiTile icon={Clock} label="Expiring soon" value={inventoryUnavailable ? "Unavailable" : String(summary.expiring)} caption={inventoryUnavailable ? "Unavailable" : "< 30 days to expiry"} tone="info" />
+          <KpiTile icon={Boxes} label="Total units" value={inventoryUnavailable ? placeholder : summary.total.toLocaleString()} caption={isLoading ? "Loading inventory" : isError ? "No backend data" : `${summary.available.toLocaleString()} available · ${summary.reserved.toLocaleString()} reserved`} tone="primary" />
+          <KpiTile icon={CheckCircle2} label="Healthy batches" value={inventoryUnavailable ? placeholder : String(summary.healthy)} caption={inventoryUnavailable ? placeholder : `of ${inventory.length} batches tracked`} tone="success" />
+          <KpiTile icon={AlertTriangle} label="Low / critical" value={inventoryUnavailable ? placeholder : String(summary.low + summary.critical)} caption={inventoryUnavailable ? placeholder : `${summary.critical} critical · ${summary.low} low`} tone="warning" />
+          <KpiTile icon={Clock} label="Expiring soon" value={inventoryUnavailable ? placeholder : String(summary.expiring)} caption={inventoryUnavailable ? placeholder : `Within 30 days · ${summary.expired} already expired`} tone="info" />
         </div>
-
-        {/* AI insight */}
-        <AiInsight
-          eyebrow="Inventory copilot"
-          detected="2 SKUs are projected to stock out within 14 days at current run-rate."
-          matters="Influenza Quadrivalent (95 units) and Trial Biologic BIO-22 (48 units) fall below safety stock against forecast demand."
-          action="Initiate POs to Sanofi (600 units) and Roche (40 units) today to preserve coverage."
-          confidence={91}
-          risk="high"
-          cta="Open procurement"
-        />
 
         {/* Filters */}
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
@@ -110,7 +107,7 @@ function InventoryPage() {
               </TableHeader>
               <TableBody>
                 {filtered.map((i) => {
-                  const critical = i.status === "Critical";
+                  const critical = i.status === "Critical" || i.status === "Expired";
                   return (
                     <TableRow
                       key={i.id}
@@ -146,7 +143,7 @@ function InventoryPage() {
                 {filtered.length === 0 && (
                   <TableRow>
                     <TableCell colSpan={8} className="text-center text-muted-foreground py-10">
-                      {isLoading ? "Loading inventory…" : isError ? "Unable to load inventory." : "No products match your search."}
+                      {isLoading ? "Loading inventory…" : isError ? "Unable to load inventory." : inventory.length === 0 ? "No inventory has been recorded yet." : "No products match your search."}
                     </TableCell>
                   </TableRow>
                 )}

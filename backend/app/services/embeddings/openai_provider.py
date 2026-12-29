@@ -41,7 +41,10 @@ class OpenAIEmbeddingProvider(EmbeddingProvider):
                 "OPENAI_API_KEY is not configured."
             )
 
-        self._client = OpenAI(api_key=resolved_api_key)
+        self._client = OpenAI(
+            api_key=resolved_api_key,
+            timeout=settings.RAG_EMBEDDING_TIMEOUT_SECONDS,
+        )
 
     @property
     def profile(self) -> str:

@@ -167,7 +167,7 @@ export function useCopilotChat(
   });
 }
 
-export function useDocuments(options?: UseQueryOptions<DocumentRecord[], Error>) {
+export function useDocuments(options?: Omit<UseQueryOptions<DocumentRecord[], Error>, "queryKey">) {
   return useQuery<DocumentRecord[], Error>({
     queryKey: ["documents"],
     queryFn: documentsApi.list,

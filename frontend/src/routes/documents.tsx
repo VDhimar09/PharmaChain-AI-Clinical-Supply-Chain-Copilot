@@ -78,7 +78,14 @@ function DocumentsPage() {
       const document = await uploadMutation.mutateAsync(selectedFile);
       setSelectedFile(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
-      setMessage({ tone: "success", text: `Upload successful. ${document.original_filename} is ${document.status}.` });
+      setMessage(
+        document.status === "FAILED"
+          ? {
+              tone: "error",
+              text: `${document.original_filename} was uploaded but could not be processed: ${document.failure_reason ?? "unknown error"}`,
+            }
+          : { tone: "success", text: `Upload successful. ${document.original_filename} is ${document.status}.` },
+      );
       await documentsQuery.refetch();
     } catch (error) {
       setMessage({ tone: "error", text: getErrorMessage(error, "Unable to upload the document.") });

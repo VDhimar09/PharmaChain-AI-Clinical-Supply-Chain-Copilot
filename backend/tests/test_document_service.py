@@ -15,6 +15,7 @@ from app.services.document_service import (
     DocumentService,
     DocumentValidationError,
 )
+from app.services.storage.base import StorageOperationError
 from app.services.storage.local import LocalDocumentStorage
 from tests.fakes import FakeEmbeddingProvider
 from tests.fakes import build_minimal_pdf
@@ -289,3 +290,24 @@ def test_delete_document_removes_row_chunks_and_file(db, service, tmp_path):
 def test_delete_unknown_document_raises_not_found(service):
     with pytest.raises(DocumentNotFoundError):
         service.delete_document(uuid.uuid4())
+
+
+def test_unreadable_stored_file_marks_document_failed(service, monkeypatch):
+    monkeypatch.setattr(
+        service.storage,
+        "materialize",
+        Mock(side_effect=StorageOperationError("unavailable")),
+    )
+
+    document = service.upload_document(
+        file_bytes=VALID_PDF,
+        original_filename="sop.pdf",
+        mime_type="application/pdf",
+        uploaded_by=None,
+    )
+
+    try:
+        assert document.status == DocumentStatus.FAILED
+        assert "could not be read" in document.failure_reason
+    finally:
+        _cleanup(service.db, document)

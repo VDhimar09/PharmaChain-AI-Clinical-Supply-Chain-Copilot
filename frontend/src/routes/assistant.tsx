@@ -6,7 +6,6 @@ import {
   ArrowRight,
   BrainCircuit,
   CalendarDays,
-  Lock,
   Radio,
   ShieldCheck,
   Snowflake,
@@ -214,9 +213,6 @@ function AssistantPage() {
             </Button>
 
             <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-2 border-t border-border/50">
-              <span className="inline-flex items-center gap-1.5">
-                <Lock className="size-3" /> GxP · HIPAA · GDPR
-              </span>
               <span>
                 {productsQuery.isLoading || suppliersQuery.isLoading ? "Loading options..." : "Live backend analysis"}
               </span>
@@ -442,7 +438,7 @@ function CopilotStandby() {
   const capabilities = [
     { icon: Warehouse, label: "Capacity scanner", status: "Ready" },
     { icon: Snowflake, label: "Cold-chain validator", status: "Ready" },
-    { icon: TrendingUp, label: "Demand checker", status: "Ready" },
+    { icon: TrendingUp, label: "Safety-stock checker", status: "Ready" },
     { icon: CalendarDays, label: "Shelf-life validator", status: "Ready" },
   ];
 
@@ -573,10 +569,6 @@ function CopilotStandby() {
           <span className="inline-flex items-center gap-1.5">
             <Activity className="size-3" />
             Live evidence collection
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <Lock className="size-3" />
-            GxP · HIPAA · GDPR
           </span>
         </div>
       </div>

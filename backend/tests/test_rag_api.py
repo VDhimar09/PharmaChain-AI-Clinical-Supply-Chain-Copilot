@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from app.api.rag import router as rag_router
 from app.core.database import get_db
 from app.dependencies.auth import get_current_user
+from app.services.embeddings.base_provider import EmbeddingError
 from app.services.rag_generation_service import (
     Citation,
     RagGenerationError,
@@ -107,6 +108,29 @@ def test_search_with_no_relevant_results_returns_empty_list(client_factory, monk
 
     assert response.status_code == 200
     assert response.json()["results"] == []
+
+
+def test_search_returns_503_when_query_embedding_fails(
+    client_factory,
+    monkeypatch,
+):
+    def _raise(self, query):
+        raise EmbeddingError("Embedding service unavailable.")
+
+    monkeypatch.setattr(
+        "app.services.retriever_service.RetrieverService.search",
+        _raise,
+    )
+
+    response = client_factory(["rag.search"]).post(
+        "/api/rag/search",
+        json={"query": "temperature excursions"},
+    )
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == (
+        "Document search is temporarily unavailable. Please try again."
+    )
 
 
 def test_search_rejects_empty_query(client_factory):

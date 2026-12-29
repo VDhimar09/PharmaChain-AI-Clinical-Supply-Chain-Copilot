@@ -67,10 +67,8 @@ class IntentEngine:
         ]
 
         procurement_status_keywords = [
-            "procurement request",
             "procurement requests",
             "requests require review",
-            "which procurement requests",
             "pending procurements",
             "pending procurement",
             "approved procurement",
@@ -119,16 +117,18 @@ class IntentEngine:
             if phrase in text:
                 return IntentEngine.AI_INSIGHTS
 
+        # Checked before the generic "risk"/"attention" and "procure"
+        # keywords, which would otherwise swallow every status question.
+        for phrase in procurement_status_keywords:
+            if phrase in text:
+                return IntentEngine.PROCUREMENT_STATUS
+
         if any(word in text for word in risk_keywords):
             return IntentEngine.RISK_SUMMARY
 
         for word in procurement_keywords:
             if word in text:
                 return IntentEngine.PROCUREMENT
-
-        for word in procurement_status_keywords:
-            if word in text:
-                return IntentEngine.PROCUREMENT_STATUS
 
         for word in shipment_keywords:
             if word in text:

@@ -69,7 +69,7 @@ class ProcurementAnalysisService:
 
         message = (
             "Analyze procurement request for "
-            f"{requested_quantity} pallets of {product.name} "
+            f"{requested_quantity} units of {product.name} "
             f"in {datetime.now(UTC).strftime('%B')}."
         )
         current_month = datetime.now(UTC).strftime("%B")

@@ -2,7 +2,6 @@ import { createFileRoute } from "@tanstack/react-router";
 import { AppLayout } from "@/components/AppLayout";
 import { Card, CardContent } from "@/components/ui/card";
 import { Snowflake, Thermometer, Warehouse as WarehouseIcon, TrendingUp, ArrowRight } from "lucide-react";
-import { AiInsight } from "@/components/AiInsight";
 import { useWarehouseZones, useWarehouseCapacitySummary } from "@/lib/api/hooks";
 
 export const Route = createFileRoute("/warehouse")({
@@ -65,7 +64,7 @@ function WarehousePage() {
             icon={WarehouseIcon}
             label="Total capacity"
             value={capacity ? capacity.total_capacity.toLocaleString() : "Unavailable"}
-            caption={capacity ? `pallets · ${zones.length} zones` : capacityCaptionFallback}
+            caption={capacity ? `units · ${zones.length} zones` : capacityCaptionFallback}
             tone="primary"
           />
           <Kpi
@@ -90,17 +89,6 @@ function WarehousePage() {
             tone="success"
           />
         </div>
-
-        {/* AI capacity insight */}
-        <AiInsight
-          eyebrow="Capacity copilot"
-          detected="Cold Storage B is projected to reach 84% within 14 days."
-          matters="Inbound Pfizer shipment SHP-10231 (2,400 units) is unlikely to fit without rebalancing. Risk of detention costs and split storage."
-          action="Move 30 pallets from Trial X cohort to Cold Storage A. Frees ~12% capacity ahead of arrival."
-          confidence={92}
-          risk="medium"
-          cta="Review plan"
-        />
 
         {/* Zone cards */}
         <div className="grid gap-4 md:grid-cols-2">
@@ -132,7 +120,7 @@ function WarehousePage() {
                         </div>
                       </div>
                       <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md border bg-muted/60 text-muted-foreground border-border">
-                        Unavailable
+                        No forecast
                       </span>
                     </div>
 

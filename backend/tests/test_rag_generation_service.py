@@ -2,6 +2,7 @@ from uuid import uuid4
 
 import pytest
 
+from app.services.embeddings.base_provider import EmbeddingError
 from app.services.rag_generation_service import (
     FALLBACK_ANSWER,
     RagGenerationError,
@@ -203,6 +204,24 @@ def test_query_raises_rag_generation_error_on_llm_failure():
 
     with pytest.raises(RagGenerationError):
         service.query("What is required?")
+
+
+def test_query_wraps_embedding_failure_during_retrieval():
+    class _FailingRetriever:
+        def search(self, query):
+            raise EmbeddingError("Embedding service unavailable.")
+
+    llm = FakeLLMProvider()
+    service = RagGenerationService(
+        db=None,
+        retriever_service=_FailingRetriever(),
+        llm_provider=llm,
+    )
+
+    with pytest.raises(RagGenerationError, match="retrieve document evidence"):
+        service.query("What is required?")
+
+    assert llm.calls == []
 
 
 def test_query_passes_bounded_context_to_llm_prompt():

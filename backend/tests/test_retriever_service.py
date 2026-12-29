@@ -1,4 +1,5 @@
 import uuid
+from types import SimpleNamespace
 
 import pytest
 
@@ -7,7 +8,9 @@ from app.core.database import SessionLocal
 from app.models.document import Document
 from app.models.document import DocumentStatus
 from app.models.document_chunk import DocumentChunk
+from app.repositories.document_chunk_repository import SimilarChunk
 from app.repositories.document_repository import DocumentRepository
+from app.repositories.document_chunk_repository import DocumentChunkRepository
 from app.services.retriever_service import RetrieverService
 from tests.fakes import FakeEmbeddingProvider
 
@@ -190,3 +193,60 @@ def test_search_with_blank_query_returns_empty_without_querying_db(db, provider)
     retriever = RetrieverService(db, embedding_provider=provider)
 
     assert retriever.search("   ") == []
+
+
+def test_search_returns_relevant_results_from_repository_candidates(monkeypatch):
+    document_id = uuid.uuid4()
+    relevant_chunk = SimpleNamespace(
+        id=uuid.uuid4(),
+        document_id=document_id,
+        page_number=4,
+        content="Temperature excursions must be logged within one hour.",
+        document=SimpleNamespace(original_filename="Cold_Chain_SOP.pdf"),
+    )
+    irrelevant_chunk = SimpleNamespace(
+        id=uuid.uuid4(),
+        document_id=document_id,
+        page_number=9,
+        content="Quarterly budgets are reviewed every January.",
+        document=SimpleNamespace(original_filename="Cold_Chain_SOP.pdf"),
+    )
+    candidates = [
+        SimilarChunk(chunk=relevant_chunk, similarity=0.92),
+        SimilarChunk(chunk=irrelevant_chunk, similarity=0.21),
+    ]
+    captured = {}
+
+    def search(db, query_embedding, top_k, embedding_profile):
+        captured.update(
+            {
+                "db": db,
+                "query_embedding": query_embedding,
+                "top_k": top_k,
+                "embedding_profile": embedding_profile,
+            }
+        )
+        return candidates
+
+    monkeypatch.setattr(DocumentChunkRepository, "search", search)
+    provider = FakeEmbeddingProvider(dimension=DIMENSION)
+    retriever = RetrieverService(
+        db=None,
+        embedding_provider=provider,
+        top_k=3,
+        similarity_threshold=0.7,
+    )
+
+    results = retriever.search("temperature excursions")
+
+    assert len(results) == 1
+    assert results[0].document_id == document_id
+    assert results[0].chunk_id == relevant_chunk.id
+    assert results[0].filename == "Cold_Chain_SOP.pdf"
+    assert results[0].page_number == 4
+    assert results[0].content == relevant_chunk.content
+    assert results[0].similarity == 0.92
+    assert captured["db"] is None
+    assert captured["query_embedding"] == provider.embed_text("temperature excursions")
+    assert captured["top_k"] == 3
+    assert captured["embedding_profile"] == provider.profile

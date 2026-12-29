@@ -399,7 +399,8 @@ class AIInsightsService:
         for item in inventory_items:
             label = item.received_at.strftime("%b %Y")
             monthly_totals[label]["received_units"] += item.quantity
-            monthly_totals[label]["available_units"] += item.available_quantity
+            if item.expiry_date >= date.today():
+                monthly_totals[label]["available_units"] += item.available_quantity
 
         return [
             TrendPoint(

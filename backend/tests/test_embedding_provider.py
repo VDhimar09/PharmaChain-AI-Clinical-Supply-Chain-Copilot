@@ -93,7 +93,7 @@ def test_openai_provider_returns_embeddings_in_request_order(monkeypatch):
             )
 
     class _FakeOpenAIClient:
-        def __init__(self, api_key):
+        def __init__(self, api_key, timeout):
             self.embeddings = _FakeEmbeddingsResource()
 
     monkeypatch.setattr(
@@ -146,7 +146,7 @@ def test_openai_provider_records_available_embedding_usage(monkeypatch):
             return _FakeResponse()
 
     class _FakeOpenAIClient:
-        def __init__(self, api_key):
+        def __init__(self, api_key, timeout):
             self.embeddings = _FakeEmbeddingsResource()
 
     monkeypatch.setattr(
@@ -177,7 +177,7 @@ def test_openai_provider_wraps_provider_errors(monkeypatch):
             raise APIConnectionError(request=None)
 
     class _FakeOpenAIClient:
-        def __init__(self, api_key):
+        def __init__(self, api_key, timeout):
             self.embeddings = _FailingEmbeddingsResource()
 
     monkeypatch.setattr(
@@ -225,7 +225,7 @@ def test_openai_provider_batches_large_requests(monkeypatch):
             )
 
     class _FakeOpenAIClient:
-        def __init__(self, api_key):
+        def __init__(self, api_key, timeout):
             self.embeddings = _FakeEmbeddingsResource()
 
     monkeypatch.setattr(

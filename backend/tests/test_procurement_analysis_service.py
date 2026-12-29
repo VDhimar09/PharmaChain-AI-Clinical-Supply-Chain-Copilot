@@ -33,8 +33,9 @@ class StubResponseComposer:
 
 
 class StubProcurementAIService:
-    def __init__(self, db) -> None:
+    def __init__(self, db, inventory_units: int = 120) -> None:
         self.db = db
+        self.inventory_units = inventory_units
 
     def get_evaluation_context(
         self,
@@ -46,7 +47,11 @@ class StubProcurementAIService:
             "product": SimpleNamespace(
                 shelf_life_days=420,
             ),
-            "inventory": SimpleNamespace(quantity=120, zone_id="zone-1"),
+            "inventory": SimpleNamespace(
+                quantity=self.inventory_units,
+                available_quantity=self.inventory_units,
+                zone_id="zone-1",
+            ),
             "zone": SimpleNamespace(
                 name="Cold Storage B",
                 capacity_units=1500,
@@ -54,7 +59,7 @@ class StubProcurementAIService:
                 zone_type="Cold Chain",
             ),
             "incoming_shipments": [],
-            "inventory_units": 120,
+            "inventory_units": self.inventory_units,
             "incoming_total": 0,
             "occupancy": 72.0,
             "projected_occupancy": 80.0,
@@ -122,9 +127,7 @@ def _install_fail_fast_stubs(monkeypatch) -> None:
     )
 
 
-def test_procurement_analysis_service_returns_structured_analysis(
-    monkeypatch,
-) -> None:
+def _install_analysis_stubs(monkeypatch, inventory_units: int = 120) -> None:
     monkeypatch.setattr(
         "app.services.procurement_analysis_service.ProductService.get_product_by_id",
         lambda db, product_id: SimpleNamespace(
@@ -148,7 +151,7 @@ def test_procurement_analysis_service_returns_structured_analysis(
     )
     monkeypatch.setattr(
         "app.services.procurement_analysis_service.ProcurementAIService",
-        StubProcurementAIService,
+        lambda db: StubProcurementAIService(db, inventory_units),
     )
     monkeypatch.setattr(
         "app.services.procurement_analysis_service.ResponseComposer",
@@ -158,6 +161,12 @@ def test_procurement_analysis_service_returns_structured_analysis(
         "app.services.procurement_analysis_service.ReasoningEngine",
         lambda planner, registry: StubReasoningEngine(),
     )
+
+
+def test_procurement_analysis_service_returns_structured_analysis(
+    monkeypatch,
+) -> None:
+    _install_analysis_stubs(monkeypatch)
 
     service = ProcurementAnalysisService(db=object())
 
@@ -180,6 +189,37 @@ def test_procurement_analysis_service_returns_structured_analysis(
     assert result["recommendation"] == "Approve procurement request."
     assert result["summary"] == "All procurement validation checks passed."
     assert result["explanation"] == "Recommendation: APPROVE"
+    assert result["evidence"]["inventory"] == {
+        "available_units": 120,
+        "requested_quantity": 120,
+        "safety_stock": 100,
+        "below_safety_stock": False,
+    }
+
+
+def test_procurement_analysis_flags_low_available_inventory_consistently(
+    monkeypatch,
+) -> None:
+    _install_analysis_stubs(monkeypatch, inventory_units=20)
+
+    service = ProcurementAnalysisService(db=object())
+    result = service.analyze(
+        product_id="product-1",
+        supplier_id="supplier-1",
+        requested_quantity=120,
+    )
+
+    assert result["evidence"]["inventory"] == {
+        "available_units": 20,
+        "requested_quantity": 120,
+        "safety_stock": 100,
+        "below_safety_stock": True,
+    }
+    assert result["evidence"]["procurement"]["demand_forecast"] == (
+        "Current inventory is at or below safety stock."
+    )
+    assert result["decision"] == "APPROVE"
+    assert result["recommendation"] == "Approve procurement request."
 
 
 @pytest.mark.parametrize("requested_quantity", [0, -1])

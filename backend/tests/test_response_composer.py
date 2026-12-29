@@ -57,3 +57,45 @@ def test_response_composer_raises_response_composition_exception() -> None:
 
     assert "Unable to compose a natural-language response." in str(exc_info.value)
     assert exc_info.value.__cause__ is not None
+
+
+def test_risk_summary_reports_only_the_supplied_evidence() -> None:
+    composed = ResponseComposer().compose_copilot_response(
+        intent="RISK_SUMMARY",
+        result={
+            "tool_results": {
+                "inventory": {"low_stock_products": 3},
+                "warehouse": {"occupancy_percentage": 44.16},
+                "shipment": {"delayed_shipments": 0},
+                "ai_insights": {
+                    "alerts": [{"severity": "HIGH"}, {"severity": "MEDIUM"}],
+                },
+            },
+            "tool_execution": [],
+        },
+    )
+
+    assert (
+        "1 critical alerts, 3 low-stock products, 0 delayed shipments, "
+        "and 44% warehouse occupancy"
+    ) in composed["response"]
+
+
+def test_copilot_procurement_answer_shows_the_real_request_and_plan() -> None:
+    composed = ResponseComposer().compose_copilot_response(
+        intent="PROCUREMENT",
+        result={
+            "user_request": "Can we order 100 pallets of COVID Vaccine A?",
+            "reasoning": "Procurement decisions require inventory.",
+            "plan": ["inventory", "procurement"],
+            "tool_results": {
+                "procurement": {"decision": "APPROVE", "confidence": 0.92},
+            },
+            "tool_execution": [],
+        },
+    )
+
+    response = composed["response"]
+    assert "User request: Can we order 100 pallets of COVID Vaccine A?" in response
+    assert "Procurement decisions require inventory." in response
+    assert "Plan executed: inventory -> procurement" in response

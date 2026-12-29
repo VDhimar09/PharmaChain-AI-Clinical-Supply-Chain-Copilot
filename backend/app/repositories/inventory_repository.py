@@ -110,8 +110,11 @@ class InventoryRepository:
                 func.sum(Inventory.quantity),
                 0
             ).label("total_quantity"),
+            # Expired stock is still on hand, but is not available to use.
             func.coalesce(
-                func.sum(Inventory.available_quantity),
+                func.sum(Inventory.available_quantity).filter(
+                    Inventory.expiry_date >= date.today()
+                ),
                 0
             ).label("total_available_quantity"),
             func.coalesce(

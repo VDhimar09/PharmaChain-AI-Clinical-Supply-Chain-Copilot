@@ -59,7 +59,7 @@ export function EvidencePanel({
           <EvidenceBlock
             title="Procurement"
             rows={[
-              ["Demand forecast", evidence.procurement.demand_forecast],
+              ["Safety stock outlook", evidence.procurement.demand_forecast],
               ["Shelf life valid", evidence.procurement.shelf_life_valid ? "Yes" : "No"],
               ["Shelf life", `${evidence.procurement.shelf_life_days} days`],
             ]}

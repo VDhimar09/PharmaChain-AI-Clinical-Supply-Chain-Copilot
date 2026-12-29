@@ -58,6 +58,7 @@ class Settings(BaseSettings):
     RAG_EMBEDDING_PROVIDER: str = "openai"
     RAG_EMBEDDING_MODEL: str = "text-embedding-3-small"
     RAG_EMBEDDING_DIMENSION: int = 1536
+    RAG_EMBEDDING_TIMEOUT_SECONDS: float = 30.0
     RAG_LOCAL_EMBEDDING_MODEL: str = "sentence-transformers/all-MiniLM-L6-v2"
     RAG_LOCAL_EMBEDDING_DIMENSION: int = 384
 
