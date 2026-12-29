@@ -28,6 +28,7 @@ from app.services.document_service import (
     DocumentService,
     DocumentValidationError,
 )
+from app.services.storage.base import StorageError
 from app.services.storage.base import StorageNotFoundError
 
 
@@ -37,11 +38,18 @@ router = APIRouter(
 )
 
 
+def _storage_unavailable() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail="Document storage is temporarily unavailable. Please try again.",
+    )
+
+
 @router.post(
     "/upload",
     response_model=DocumentResponse
 )
-async def upload_document(
+def upload_document(
     request: Request,
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
@@ -50,7 +58,10 @@ async def upload_document(
         require_permission("documents.upload")
     ),
 ):
-    file_bytes = await file.read()
+    # Sync endpoint on purpose: parsing and embedding block for seconds, so
+    # this must run in the threadpool. As `async def` it froze the event
+    # loop and stalled every other request until ingestion finished.
+    file_bytes = file.file.read()
 
     try:
         document = DocumentService(db).upload_document(
@@ -64,6 +75,8 @@ async def upload_document(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(exc),
         )
+    except StorageError as exc:
+        raise _storage_unavailable() from exc
 
     AuditService.enqueue_log(
         background_tasks,
@@ -110,6 +123,8 @@ def download_document(
         download_url = service.create_download_url(document)
     except DocumentNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+    except StorageError as exc:
+        raise _storage_unavailable() from exc
 
     if download_url is not None:
         return DocumentDownloadResponse(download_url=download_url)
@@ -148,6 +163,8 @@ def delete_document(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(exc),
         )
+    except StorageError as exc:
+        raise _storage_unavailable() from exc
 
     AuditService.enqueue_log(
         background_tasks,

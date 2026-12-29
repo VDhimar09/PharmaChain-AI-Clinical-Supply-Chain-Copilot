@@ -29,6 +29,7 @@ from app.services.embeddings.base_provider import EmbeddingProvider
 from app.services.parsing.base_parser import DocumentParser
 from app.services.parsing.base_parser import DocumentParsingError
 from app.services.storage.base import DocumentStorage
+from app.services.storage.base import StorageError
 from app.services.storage.base import StorageNotFoundError
 from app.services.storage.factory import get_document_storage
 from app.services.storage.local import LocalDocumentStorage
@@ -127,8 +128,16 @@ class DocumentService:
         )
         document = DocumentRepository.create(self.db, document)
 
-        with self.storage.materialize(document.storage_key) as file_path:
-            self._ingest(document, file_path)
+        try:
+            with self.storage.materialize(document.storage_key) as file_path:
+                self._ingest(document, file_path)
+        except StorageError:
+            # Never leave the row stuck in PENDING.
+            logger.exception("Stored document %s could not be read.", document.id)
+            self._mark_failed(
+                document,
+                "The stored document could not be read for ingestion.",
+            )
 
         return document
 

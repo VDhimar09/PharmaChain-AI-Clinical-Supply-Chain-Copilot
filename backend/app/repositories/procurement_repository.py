@@ -1,3 +1,5 @@
+from datetime import date
+
 from sqlalchemy.orm import Session
 from sqlalchemy import String
 from sqlalchemy import cast
@@ -40,7 +42,22 @@ class ProcurementRepository:
             .filter(
                 Inventory.product_id == product_id
             )
+            .order_by(Inventory.received_at.asc(), Inventory.id.asc())
             .first()
+        )
+
+    def get_available_units(self, product_id) -> int:
+        """Available units across every unexpired batch of the product."""
+
+        return (
+            self.db.query(
+                func.coalesce(func.sum(Inventory.available_quantity), 0)
+            )
+            .filter(
+                Inventory.product_id == product_id,
+                Inventory.expiry_date >= date.today(),
+            )
+            .scalar()
         )
 
     def get_zone(self, zone_id: int):
@@ -74,12 +91,21 @@ class ProcurementRepository:
             .first()
         )
 
-    def get_incoming_shipments(self):
+    def get_incoming_shipments(self, product_id):
+        """Inbound shipments of this product that have not arrived yet.
+
+        Direction lives in ``shipment_type``; ``status`` holds the transit
+        state (e.g. "In Transit", "Delayed", "Delivered").
+        """
 
         return (
             self.db.query(Shipment)
             .filter(
-                Shipment.status == "INCOMING"
+                Shipment.product_id == product_id,
+                func.upper(Shipment.shipment_type) == "INBOUND",
+                func.upper(Shipment.status).notin_(
+                    ("DELIVERED", "CANCELLED")
+                ),
             )
             .all()
         )

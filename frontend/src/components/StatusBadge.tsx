@@ -44,6 +44,7 @@ export function statusTone(status: string): Tone {
     case "Expiring Soon":
       return "warning";
     case "Critical":
+    case "Expired":
     case "Delayed":
       return "destructive";
     case "In Transit":

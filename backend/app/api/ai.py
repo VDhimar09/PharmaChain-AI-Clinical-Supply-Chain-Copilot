@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.dependencies.auth import require_permission
 from app.models.user import User
+from app.ai.exceptions import AIException
 from app.ai.tools.inventory_tool import InventoryTool
 from app.schemas.procurement_ai import (
     ProcurementAnalysisRequest,
@@ -22,12 +23,38 @@ from app.services.grounded_copilot_service import (
     GroundedCopilotService,
 )
 from app.services.procurement_analysis_service import ProcurementAnalysisService
+from app.services.rag_generation_service import RagGenerationError
 from app.services.audit_service import AuditService
 
 router = APIRouter(
     prefix="/api/ai",
     tags=["AI Copilot"]
 )
+
+
+def _ai_error_response(exc: AIException) -> HTTPException:
+    """Turn a reasoning failure into a controlled response.
+
+    Validation problems keep their own message; anything else stays generic
+    so internal details are never exposed.
+    """
+
+    cause = exc.__cause__
+    if isinstance(cause, ProcurementEvaluationError):
+        return HTTPException(status_code=cause.status_code, detail=cause.message)
+    if isinstance(cause, ValueError) and "Procurement evaluation requires" in str(cause):
+        return HTTPException(
+            status_code=422,
+            detail=(
+                "Procurement questions need a product name and a quantity, "
+                'for example "Can we order 100 pallets of COVID Vaccine A?"'
+            ),
+        )
+    return HTTPException(
+        status_code=503,
+        detail="Operational evidence could not be gathered. Please try again.",
+    )
+
 
 inventory_tool = InventoryTool()
 warehouse_tool = WarehouseTool()
@@ -154,6 +181,16 @@ def copilot_chat(
             status_code=503,
             detail="AI generation is temporarily unavailable. Please try again.",
         )
+    except RagGenerationError:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Document retrieval or answer generation is temporarily "
+                "unavailable. Please try again."
+            ),
+        )
+    except AIException as exc:
+        raise _ai_error_response(exc) from exc
 
     response_data = jsonable_encoder(
         response
@@ -228,3 +265,5 @@ def analyze_procurement(
             status_code=exc.status_code,
             detail=exc.message,
         ) from exc
+    except AIException as exc:
+        raise _ai_error_response(exc) from exc

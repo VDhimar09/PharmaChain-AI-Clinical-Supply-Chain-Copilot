@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -82,7 +82,7 @@ def test_ai_insights_service_aggregates_operational_data(monkeypatch):
             available_quantity=80,
             reserved_quantity=30,
             safety_stock=100,
-            expiry_date=date(2026, 7, 18),
+            expiry_date=date.today() + timedelta(days=15),
         ),
         _inventory_item(
             name="Therapy B",
@@ -92,7 +92,7 @@ def test_ai_insights_service_aggregates_operational_data(monkeypatch):
             available_quantity=850,
             reserved_quantity=0,
             safety_stock=200,
-            expiry_date=date(2026, 12, 1),
+            expiry_date=date.today() + timedelta(days=150),
         ),
     ]
     warehouse_zones = [
@@ -178,3 +178,20 @@ def test_ai_insights_service_aggregates_operational_data(monkeypatch):
         for recommendation in result.recommendations
     )
     assert result.trend_data.inventory[0].secondary_value == 930
+
+
+def test_inventory_trend_leaves_expired_stock_out_of_available_units() -> None:
+    received_at = datetime(2026, 7, 1)
+    items = [
+        SimpleNamespace(
+            received_at=received_at,
+            quantity=quantity,
+            available_quantity=quantity,
+            expiry_date=date.today() + timedelta(days=days_to_expiry),
+        )
+        for quantity, days_to_expiry in ((500, -1), (300, 0))
+    ]
+
+    [point] = AIInsightsService(db=None)._build_inventory_trends(items)
+
+    assert (point.value, point.secondary_value) == (800, 300)

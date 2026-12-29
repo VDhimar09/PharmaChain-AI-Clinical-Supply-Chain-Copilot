@@ -48,7 +48,7 @@ describe("Shipments page", () => {
   it("shows no made-up shipments when there is no data", async () => {
     renderShipments([]);
 
-    expect(await screen.findByText("No shipments match your filters.")).toBeInTheDocument();
+    expect(await screen.findByText("No shipments have been recorded yet.")).toBeInTheDocument();
     expect(screen.queryByText(/SHP-10239|SHP-10235/)).not.toBeInTheDocument();
   });
 

@@ -156,6 +156,7 @@ class ResponseComposer:
                 "recommendations": recommendations,
                 "response": self._compose_copilot_text(
                     intent=intent,
+                    result=result,
                     inventory=inventory,
                     warehouse=warehouse,
                     shipment=shipment,
@@ -292,6 +293,7 @@ class ResponseComposer:
         self,
         *,
         intent: str,
+        result: Mapping[str, Any],
         inventory: Mapping[str, Any],
         warehouse: Mapping[str, Any],
         shipment: Mapping[str, Any],
@@ -300,8 +302,7 @@ class ResponseComposer:
         recommendations: list[str],
     ) -> str:
         if intent == "EXECUTIVE_SUMMARY":
-            alerts = ai_insights.get("alerts", [])
-            alert_count = len(alerts) if isinstance(alerts, list) else 0
+            alert_count = self._critical_alert_count(ai_insights)
             return (
                 "Today's highest operational priorities are "
                 f"{alert_count} critical alerts, "
@@ -313,8 +314,11 @@ class ResponseComposer:
 
         if intent == "RISK_SUMMARY":
             return (
-                "Current operational risks are concentrated in inventory availability, "
-                "shipment delays, and warehouse capacity pressure. "
+                "Current operational risk indicators: "
+                f"{self._critical_alert_count(ai_insights)} critical alerts, "
+                f"{inventory.get('low_stock_products', 0)} low-stock products, "
+                f"{shipment.get('delayed_shipments', 0)} delayed shipments, and "
+                f"{round(warehouse.get('occupancy_percentage', 0))}% warehouse occupancy. "
                 + self._summarize_recommendations(recommendations)
             ).strip()
 
@@ -361,9 +365,9 @@ class ResponseComposer:
         if intent == "PROCUREMENT":
             return self.compose(
                 {
-                    "user_request": "",
-                    "reasoning": "",
-                    "plan": [],
+                    "user_request": result.get("user_request"),
+                    "reasoning": result.get("reasoning"),
+                    "plan": result.get("plan", []),
                     "tool_results": {
                         "inventory": inventory,
                         "warehouse": warehouse,
@@ -431,6 +435,16 @@ class ResponseComposer:
             if self._as_text(entry.get("status")) == "SUCCESS"
         )
         return min(99, 72 + successful_tools * 6)
+
+    def _critical_alert_count(self, ai_insights: Mapping[str, Any]) -> int:
+        alerts = ai_insights.get("alerts")
+        if not isinstance(alerts, list):
+            return 0
+        return sum(
+            1
+            for alert in alerts
+            if isinstance(alert, Mapping) and alert.get("severity") == "HIGH"
+        )
 
     def _nested_count(self, payload: Mapping[str, Any], *keys: str) -> int:
         current: Any = payload

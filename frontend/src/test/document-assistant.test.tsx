@@ -120,6 +120,24 @@ describe("RAG document assistant UI", () => {
     expect(documentsApi.list).toHaveBeenCalledTimes(2);
   });
 
+  it("reports a failed ingestion as an error, not a successful upload", async () => {
+    vi.spyOn(documentsApi, "upload").mockResolvedValue({
+      ...uploadedDocument,
+      status: "FAILED",
+      failure_reason: "No extractable text was found in the document.",
+    });
+    const { container } = renderDocuments();
+    fireEvent.change(getUploadInput(container), {
+      target: { files: [new File(["%PDF-1.4"], "scan.pdf", { type: "application/pdf" })] },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Upload" }));
+
+    expect(
+      await screen.findByText(/could not be processed: No extractable text was found/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Upload successful/)).not.toBeInTheDocument();
+  });
+
   it("does not request or expose documents without read and upload permissions", () => {
     useAuthMock.mockReturnValue({ user: { permissions: [] } });
 

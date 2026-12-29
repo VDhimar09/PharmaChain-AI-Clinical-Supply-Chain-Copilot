@@ -1,7 +1,10 @@
 from fastapi import FastAPI
+from fastapi import Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi import Depends
+from fastapi.responses import JSONResponse
 from sqlalchemy import text
+from sqlalchemy.exc import ProgrammingError
 import logging
 
 from app.core.database import engine
@@ -70,6 +73,39 @@ app = FastAPI(
     version="0.1.0"
 )
 configure_telemetry(app, engine)
+
+# PostgreSQL "undefined_column" and "undefined_table".
+_SCHEMA_DRIFT_CODES = {"42703", "42P01"}
+
+
+@app.exception_handler(ProgrammingError)
+def handle_schema_drift(request: Request, exc: ProgrammingError):
+    """Report a database that is behind the code as a controlled 503.
+
+    `create_all` creates missing tables but never adds columns to existing
+    ones, so an unapplied Alembic migration only shows up at query time. An
+    unhandled error would also bypass CORSMiddleware, leaving the browser
+    with an unexplained network failure.
+    """
+
+    if getattr(exc.orig, "pgcode", None) not in _SCHEMA_DRIFT_CODES:
+        raise exc
+
+    logger.error(
+        "Database schema is behind the application on %s; "
+        "apply the pending Alembic migrations.",
+        request.url.path,
+        exc_info=exc,
+    )
+    return JSONResponse(
+        status_code=503,
+        content={
+            "detail": (
+                "This feature is unavailable until a pending database "
+                "migration is applied. Please contact an administrator."
+            )
+        },
+    )
 
 
 @app.on_event("startup")

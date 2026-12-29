@@ -100,11 +100,20 @@ class Inventory(Base):
 
     @property
     def status(self) -> str:
+        days_to_expiry = (
+            (self.expiry_date - date.today()).days
+            if self.expiry_date is not None
+            else None
+        )
+
+        # Expired stock is unusable whatever its quantity.
+        if days_to_expiry is not None and days_to_expiry < 0:
+            return "Expired"
+
         if self.available_quantity <= 100:
             return "Critical"
 
-        if self.expiry_date is not None:
-            days_to_expiry = (self.expiry_date - date.today()).days
+        if days_to_expiry is not None:
             if days_to_expiry <= 30:
                 return "Expiring Soon"
 

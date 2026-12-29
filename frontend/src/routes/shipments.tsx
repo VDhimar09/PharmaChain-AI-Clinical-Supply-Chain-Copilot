@@ -127,7 +127,7 @@ function ShipmentsPage() {
                 {filtered.length === 0 && (
                   <TableRow>
                     <TableCell colSpan={6} className="text-center text-muted-foreground py-10">
-                      {isLoading ? "Loading shipments…" : isError ? "Unable to load shipments." : "No shipments match your filters."}
+                      {isLoading ? "Loading shipments…" : isError ? "Unable to load shipments." : shipments.length === 0 ? "No shipments have been recorded yet." : "No shipments match your filters."}
                     </TableCell>
                   </TableRow>
                 )}

@@ -108,7 +108,8 @@ export function EvidenceViewer({
   toolExecution: CopilotToolExecution[];
 }) {
   const successfulTools = toolExecution.flatMap((tool) => {
-    const normalizedTool = tool.tool.toLowerCase().replaceAll(" ", "_");
+    // The API sends display names such as "AI Insights Tool".
+    const normalizedTool = tool.tool.toLowerCase().replaceAll(" ", "_").replace(/_tool$/, "");
     const section = sectionByTool[normalizedTool as keyof typeof sectionByTool];
 
     return tool.status === "SUCCESS" && section

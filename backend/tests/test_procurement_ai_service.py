@@ -43,7 +43,10 @@ class StubProcurementRepository:
             "Compatible zone lookup should not run when inventory exists."
         )
 
-    def get_incoming_shipments(self):
+    def get_available_units(self, product_id):
+        return self.get_inventory(product_id).available_quantity
+
+    def get_incoming_shipments(self, product_id):
         return []
 
 
@@ -66,7 +69,7 @@ class StubRepositoryWithIncomingShipments(StubProcurementRepository):
             occupied_units=700,
         )
 
-    def get_incoming_shipments(self):
+    def get_incoming_shipments(self, product_id):
         return [
             SimpleNamespace(quantity=50),
             SimpleNamespace(quantity=25),
